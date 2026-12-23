@@ -21,3 +21,7 @@ A small Chrome extension that brings a few Arc browser habits to Chrome.
 
 - Chrome asks you to press ⌘W twice to close a pinned tab; extensions can't change that.
 - ⌘⇧C replaces DevTools' inspect-element shortcut; ⌘⌥C still opens it.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
