@@ -74,7 +74,9 @@ async function snapshot() {
   const restoring = Date.now() - adoptedAt < 120_000;
   const pinned = await sortedPinned();
   pinned.forEach((t, i) => {
-    homes[t.id] ??= (restoring && order[i]) || t.pendingUrl || t.url;
+    // Only tabs that predate this session (restored ones) take a saved home by position.
+    const restored = restoring && t.lastAccessed < adoptedAt;
+    homes[t.id] ??= (restored && order[i]) || t.pendingUrl || t.url;
     slots[t.id] = t.index;
   });
   await set('homes', homes);
@@ -94,11 +96,24 @@ chrome.runtime.onInstalled.addListener(serial(adopt));
 
 chrome.tabs.onUpdated.addListener(serial(async (tabId, change, tab) => {
   if (!('pinned' in change)) return;
-  const [homes, slots] = [await get('homes'), await get('slots')];
-  if (change.pinned) homes[tabId] ??= tab.url;
-  else { delete homes[tabId]; delete slots[tabId]; }
+  if (!change.pinned) {
+    // Chrome unpins a pinned tab just before closing it. Forget its home only if the
+    // tab is still open a moment later, i.e. the user really unpinned it.
+    setTimeout(serial(async () => {
+      const t = await chrome.tabs.get(tabId).catch(() => null);
+      if (!t || t.pinned) return;
+      const [homes, slots] = [await get('homes'), await get('slots')];
+      delete homes[tabId];
+      delete slots[tabId];
+      await set('homes', homes);
+      await set('slots', slots);
+      await snapshot();
+    }), 500);
+    return;
+  }
+  const homes = await get('homes');
+  homes[tabId] ??= tab.url;
   await set('homes', homes);
-  await set('slots', slots);
   await snapshot();
 }));
 chrome.tabs.onMoved.addListener(serial(snapshot));
